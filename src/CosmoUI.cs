@@ -102,3 +102,120 @@ namespace CosmoWin
             _panelReport.Controls.Add(_lblMetrics);
             _panelReport.Controls.Add(_lblVerdict);
 
+            _panelUpgrade = new Panel { Dock = DockStyle.Fill, Padding = new Padding(14), Visible = false };
+            _lblKernelInfo = new Label { Dock = DockStyle.Top, Height = 65, Text = "Ядро: " + _engine.EngineName };
+            _lblRustStatus = new Label
+            {
+                Dock = DockStyle.Top,
+                Height = 95,
+                BackColor = Color.FromArgb(32, 32, 38),
+                Padding = new Padding(8),
+                ForeColor = _engine.IsNative ? Color.LightGreen : Color.Silver,
+                Text = _engine.IsNative
+                    ? "RUST CORE ПОДКЛЮЧЕНО (cosmo_core.dll)"
+                    : "СЛОТ АПГРЕЙДА (Rust FFI):\nПоместите cosmo_core.dll рядом с .exe (экспорт extern \"C\" fn cosmo_run_cycle) и перезапустите."
+            };
+
+            Button btnTweaks = CreateActionButton("Глубокий системный тюнинг (Реестр / TCP)", 190);
+            btnTweaks.Click += (s, e) => { _engine.ApplyDeepSystemTweaks(); SwitchTab(true); RunCycle(); };
+
+            Button btnAutostart = CreateActionButton("Тихий автозапуск (Планировщик SYSTEM)", 232);
+            btnAutostart.Click += (s, e) => InstallSilentTask();
+
+            Button btnOpenDir = CreateActionButton("Открыть папку ядра (whitelist / DLL)", 274);
+            btnOpenDir.Click += (s, e) => Process.Start("explorer.exe", AppDomain.CurrentDomain.BaseDirectory);
+
+            _panelUpgrade.Controls.Add(btnOpenDir);
+            _panelUpgrade.Controls.Add(btnAutostart);
+            _panelUpgrade.Controls.Add(btnTweaks);
+            _panelUpgrade.Controls.Add(_lblRustStatus);
+            _panelUpgrade.Controls.Add(_lblKernelInfo);
+
+            f.Controls.Add(_panelReport);
+            f.Controls.Add(_panelUpgrade);
+            return f;
+        }
+
+        private Button CreateTabButton(string text, int left, bool active)
+        {
+            Button b = new Button { Text = text, Left = left, Top = 0, Width = 200, Height = 36, FlatStyle = FlatStyle.Flat, BackColor = active ? Color.FromArgb(24, 24, 27) : Color.FromArgb(32, 32, 36), ForeColor = active ? Color.White : Color.Gray };
+            b.FlatAppearance.BorderSize = 0;
+            return b;
+        }
+
+        private Button CreateActionButton(string text, int top)
+        {
+            Button b = new Button { Text = text, Left = 14, Top = top, Width = 356, Height = 34, FlatStyle = FlatStyle.Flat, BackColor = Color.FromArgb(45, 45, 52), ForeColor = Color.White };
+            b.FlatAppearance.BorderSize = 1;
+            b.FlatAppearance.BorderColor = Color.FromArgb(65, 65, 75);
+            return b;
+        }
+
+        private void SwitchTab(bool showReport)
+        {
+            _panelReport.Visible = showReport;
+            _panelUpgrade.Visible = !showReport;
+            _btnTabReport.BackColor = showReport ? Color.FromArgb(24, 24, 27) : Color.FromArgb(32, 32, 36);
+            _btnTabReport.ForeColor = showReport ? Color.White : Color.Gray;
+            _btnTabUpgrade.BackColor = !showReport ? Color.FromArgb(24, 24, 27) : Color.FromArgb(32, 32, 36);
+            _btnTabUpgrade.ForeColor = !showReport ? Color.White : Color.Gray;
+        }
+
+        private void RunCycle()
+        {
+            SystemSnapshot snap = _engine.AnalyzeAndOptimize();
+            _trayIcon.Text = "CosmoQuatro | ОЗУ: " + snap.RamLoadPercent + "% | Фон: " + snap.ThrottledCount;
+            if (!_popupForm.Visible) return;
+
+            _lblVerdict.Text = snap.Verdict;
+            _lblMetrics.Text = string.Format("ОЗУ: {0}% ({1}/{2} МБ) | Сжато: {3} МБ\nТаймер: {4} мс | Усыплено в фоне: {5}", snap.RamLoadPercent, snap.FreeRamMb, snap.TotalRamMb, snap.FreedRamSessionMb, snap.CurrentTimerMs, snap.ThrottledCount);
+            _lblKernelInfo.Text = "ОС: " + snap.OsName + "\nЯдро: " + snap.CoreEngineName;
+
+            List<string> logs = _engine.GetRecentLogs();
+            _logBox.BeginUpdate();
+            _logBox.Items.Clear();
+            foreach (string line in logs) _logBox.Items.Add(line);
+            _logBox.EndUpdate();
+        }
+
+        private void ToggleWindow() { if (_popupForm.Visible) _popupForm.Hide(); else ShowWindow(); }
+
+        private void ShowWindow()
+        {
+            Rectangle wa = Screen.PrimaryScreen.WorkingArea;
+            _popupForm.Location = new Point(wa.Right - _popupForm.Width - 12, wa.Bottom - _popupForm.Height - 12);
+            _popupForm.Show();
+            _popupForm.Activate();
+            RunCycle();
+        }
+
+        private void InstallSilentTask()
+        {
+            try
+            {
+                string args = "/Create /TN \"CosmoQuatroOptimizer\" /TR \"\\\"" + Application.ExecutablePath + "\\\"\" /SC ONLOGON /RL HIGHEST /F";
+                Process.Start(new ProcessStartInfo("schtasks.exe", args) { UseShellExecute = true, Verb = "runas", WindowStyle = ProcessWindowStyle.Hidden });
+                _managedFallback.AddLog("Автозапуск: задача CosmoQuatroOptimizer создана.");
+                SwitchTab(true);
+                RunCycle();
+            }
+            catch (Exception ex) { _managedFallback.AddLog("Ошибка автозапуска: " + ex.Message); }
+        }
+
+        private void ExitApp()
+        {
+            _analyzeTimer.Stop();
+            _engine.ShutdownCleanup();
+            _trayIcon.Visible = false;
+            Application.Exit();
+        }
+
+        [STAThread]
+        static void Main()
+        {
+            Application.EnableVisualStyles();
+            Application.SetCompatibleTextRenderingDefault(false);
+            Application.Run(new CosmoTrayApp());
+        }
+    }
+}
