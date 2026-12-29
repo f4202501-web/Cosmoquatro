@@ -1,0 +1,29 @@
+name: Build CosmoQuatro (Win7-Win11)
+
+on:
+  push:
+    branches: [ "main" ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Compile CosmoQuatro.exe
+        shell: cmd
+        run: |
+          mkdir dist
+          C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe /target:winexe /optimize+ /platform:anycpu /out:dist\CosmoQuatro.exe /reference:System.dll /reference:System.Core.dll /reference:System.Drawing.dll /reference:System.Windows.Forms.dll /reference:System.ServiceProcess.dll /recurse:src\*.cs
+
+      - name: Upload Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: CosmoQuatro-Release
+          path: dist/CosmoQuatro.exe
