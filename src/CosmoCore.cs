@@ -8,10 +8,13 @@ namespace CosmoWin
     public struct SystemSnapshot
     {
         public string OsName;
+        public string HardwareTier;
         public string CoreEngineName;
         public bool IsRustCoreLoaded;
         public bool IsFullscreenBoostActive;
         public double CurrentTimerMs;
+        public double SystemMspt;
+        public int StuttersAbsorbed;
         public int RamLoadPercent;
         public long FreeRamMb;
         public long TotalRamMb;
@@ -28,6 +31,7 @@ namespace CosmoWin
         SystemSnapshot AnalyzeAndOptimize();
         List<string> GetRecentLogs();
         void ApplyDeepSystemTweaks();
+        void RunAbBenchmark();
         void ShutdownCleanup();
     }
 
@@ -75,7 +79,6 @@ namespace CosmoWin
             public int Right;
             public int Bottom;
         }
-
         [DllImport("kernel32.dll", CharSet = CharSet.Auto, SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
         public static extern bool GlobalMemoryStatusEx([In, Out] MEMORYSTATUSEX lpBuffer);
@@ -96,6 +99,9 @@ namespace CosmoWin
         public static extern bool EmptyWorkingSet(IntPtr hProcess);
 
         [DllImport("kernel32.dll", SetLastError = true)]
+        public static extern bool SetProcessWorkingSetSizeEx(IntPtr hProcess, IntPtr dwMinimumWorkingSetSize, IntPtr dwMaximumWorkingSetSize, uint Flags);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
         public static extern bool GetProcessIoCounters(IntPtr hProcess, out IO_COUNTERS lpIoCounters);
 
         [DllImport("kernel32.dll", SetLastError = true)]
@@ -106,6 +112,9 @@ namespace CosmoWin
 
         [DllImport("ntdll.dll", SetLastError = true)]
         public static extern int NtSetTimerResolution(uint DesiredResolution, bool SetResolution, out uint CurrentResolution);
+
+        [DllImport("ntdll.dll", SetLastError = true)]
+        public static extern int NtSetSystemInformation(int SystemInformationClass, ref int SystemInformation, int SystemInformationLength);
 
         [DllImport("dwmapi.dll")]
         public static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
@@ -118,5 +127,8 @@ namespace CosmoWin
         public const uint PROCESS_POWER_THROTTLING_EXECUTION_SPEED = 0x1;
         public const int ProcessIoPriority = 33;
         public const int IoPriorityVeryLow = 0;
+        public const uint QUOTA_LIMITS_HARDWS_MIN_ENABLE = 0x00000001;
+        public const int SystemMemoryListInformation = 80;
+        public const int MemoryPurgeStandbyList = 4;
     }
 }
