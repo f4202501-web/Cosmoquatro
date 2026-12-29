@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using System.Text;
 
 namespace CosmoWin
@@ -31,6 +30,7 @@ namespace CosmoWin
 
         public List<string> GetRecentLogs() { return _fallback.GetRecentLogs(); }
         public void ApplyDeepSystemTweaks() { _fallback.ApplyDeepSystemTweaks(); }
+        public void RunAbBenchmark() { _fallback.RunAbBenchmark(); }
         public void ShutdownCleanup() { _fallback.ShutdownCleanup(); }
     }
 
@@ -38,7 +38,6 @@ namespace CosmoWin
     {
         private readonly List<string> _logs = new List<string>();
         private readonly HashSet<string> _whitelist = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        private readonly Dictionary<int, DateTime> _ramCooldowns = new Dictionary<int, DateTime>();
         private readonly Dictionary<int, ulong> _lastIoBytes = new Dictionary<int, ulong>();
         private readonly Dictionary<string, int> _habitScores = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         private readonly HashSet<int> _throttledPids = new HashSet<int>();
@@ -47,18 +46,21 @@ namespace CosmoWin
         private readonly string _whitelistPath;
         private readonly string _habitsPath;
         private readonly bool _isWin10OrNewer;
+        private readonly string _hardwareTier;
         private readonly string _osName;
         private readonly int _cpuCount;
 
         private long _freedRamSessionMb = 0;
+        private int _stuttersAbsorbed = 0;
         private string _lastActiveProc = "";
         private bool _highTimerActive = false;
         private double _currentTimerMs = 15.6;
         private bool _servicesPausedForBoost = false;
+        private uint _currentQuantumMode = 0;
+        private volatile bool _running = true;
 
-        public string EngineName { get { return "CosmoMax Core v1.0 (C# Kernel-API)"; } }
+        public string EngineName { get { return "CosmoMax Zero-Overhead v2.0"; } }
         public bool IsNative { get { return false; } }
-
         public ManagedMaxEngine()
         {
             string baseDir = AppDomain.CurrentDomain.BaseDirectory;
@@ -66,13 +68,20 @@ namespace CosmoWin
             _habitsPath = Path.Combine(baseDir, "habits.dat");
             _cpuCount = Environment.ProcessorCount;
 
+            NativeApi.MEMORYSTATUSEX mem = new NativeApi.MEMORYSTATUSEX();
+            NativeApi.GlobalMemoryStatusEx(mem);
+            long totalRamGb = (long)(mem.ullTotalPhys / 1073741824);
+
+            _hardwareTier = totalRamGb + " ГБ ОЗУ / " + _cpuCount + " потоков";
+
             Version osVer = Environment.OSVersion.Version;
             _isWin10OrNewer = osVer.Major >= 10;
             _osName = DetectOsName(osVer);
 
             InitWhitelist();
             LoadHabits();
-            AddLog("Ядро запущено (" + _osName + ", потоков CPU: " + _cpuCount + ")");
+            StartShockAbsorberThread();
+            AddLog("Zero-Overhead ядро запущено (" + _hardwareTier + ")");
         }
 
         private string DetectOsName(Version v)
